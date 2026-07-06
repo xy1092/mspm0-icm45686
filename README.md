@@ -123,10 +123,34 @@ Useful tasks:
 - `Flash Firmware (J-Link)`: build and download the `.bin` with J-Link.
 - `Debug ICM45686 Test (J-Link)`: Cortex-Debug launch configuration.
 - `Serial Monitor 115200`: optional UART1 log monitor for PA8/PA9.
+- `Capture Gyro Static Test`: receive UART samples and summarize static bias/noise.
+- `Capture Gyro Dynamic Test`: receive UART samples and summarize dynamic motion.
 
 The scripts auto-detect common local paths for TI MSPM0 SDK, SysConfig, GCC, and
 SEGGER J-Link. If needed, override them with `MSPM0_SDK_ROOT`, `SYSCFG_CLI`,
 `JLINK_EXE`, or `JLINK_GDB_SERVER`.
+
+## Gyro Data Capture and Analysis
+
+The test firmware prints one parseable UART sample every 20 ms. Connect UART1
+TX/RX on PA8/PA9 and run the receiver from the repository root:
+
+```bash
+python3 tools/gyro_capture.py --port /dev/ttyACM0 --mode static --duration 120
+python3 tools/gyro_capture.py --port /dev/ttyACM0 --mode dynamic --duration 60
+```
+
+The receiver writes a CSV file plus a Markdown report under `captures/`. Static
+mode reports gyro zero-rate bias, noise, peak-to-peak variation, attitude drift,
+accel magnitude, and temperature drift. Dynamic mode reports peak/rms angular
+rates, active motion windows, attitude range, and accel magnitude range.
+
+To re-analyze a saved CSV or raw UART log:
+
+```bash
+python3 tools/gyro_capture.py --input captures/gyro_static_YYYYMMDD_HHMMSS.csv --mode static
+python3 tools/gyro_capture.py --input uart.log --mode dynamic --assume-period 0.02
+```
 
 ## Notes
 

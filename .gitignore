@@ -12,4 +12,7 @@ build-*/
 *.map
 compile_commands.json
 .cache/
+__pycache__/
+*.pyc
+captures/
 .DS_Store

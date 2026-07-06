@@ -6,6 +6,9 @@
 #define CPUCLK_FREQ_MHZ (CPUCLK_FREQ / 1000000u)
 #endif
 
+#define ICM45686_TEST_SAMPLE_PERIOD_MS (20u)
+#define ICM45686_TEST_SAMPLE_PERIOD_S  (0.02f)
+
 typedef struct {
     uint32_t sample_count;
     int last_status;
@@ -164,9 +167,10 @@ int main(void)
 
     uart_write("\r\nICM45686 MSPM0G3507 I2C1 PA10/PA11 test\r\n");
     uart_write("Wiring: AD0=GND, CS=3V3, SDA=PA10, SCL=PA11, INT1=PA13 optional\r\n");
+    uart_write("UART sample period: 20 ms\r\n");
 
     ICM45686_MSPM0_InitHandle(&s_imu, I2C_ICM_INST, ICM45686_MSPM0_DEFAULT_ADDR);
-    ICM45686_MSPM0_SetFilter(&s_imu, 0.01f, 0.98f);
+    ICM45686_MSPM0_SetFilter(&s_imu, ICM45686_TEST_SAMPLE_PERIOD_S, 0.98f);
 
     status = ICM45686_MSPM0_ReadWhoAmI(&s_imu, (uint8_t *)&g_icm45686_test.whoami);
     uart_write("WHO_AM_I=");
@@ -196,6 +200,6 @@ int main(void)
         }
         snapshot_update(status);
         print_snapshot();
-        delay_ms(100u);
+        delay_ms(ICM45686_TEST_SAMPLE_PERIOD_MS);
     }
 }

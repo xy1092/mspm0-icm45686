@@ -92,6 +92,44 @@
       ],
       "isBackground": true,
       "problemMatcher": []
+    },
+    {
+      "label": "Capture Gyro Static Test",
+      "type": "shell",
+      "command": "python3",
+      "args": [
+        "${workspaceFolder}/tools/gyro_capture.py",
+        "--port",
+        "${input:serialPort}",
+        "--baud",
+        "115200",
+        "--mode",
+        "static",
+        "--duration",
+        "${input:gyroCaptureDuration}",
+        "--out-dir",
+        "${workspaceFolder}/captures"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Capture Gyro Dynamic Test",
+      "type": "shell",
+      "command": "python3",
+      "args": [
+        "${workspaceFolder}/tools/gyro_capture.py",
+        "--port",
+        "${input:serialPort}",
+        "--baud",
+        "115200",
+        "--mode",
+        "dynamic",
+        "--duration",
+        "${input:gyroCaptureDuration}",
+        "--out-dir",
+        "${workspaceFolder}/captures"
+      ],
+      "problemMatcher": []
     }
   ],
   "inputs": [
@@ -100,6 +138,12 @@
       "type": "promptString",
       "description": "Serial device, for example /dev/ttyACM0 or /dev/ttyUSB0",
       "default": "/dev/ttyACM0"
+    },
+    {
+      "id": "gyroCaptureDuration",
+      "type": "promptString",
+      "description": "Gyro capture duration in seconds",
+      "default": "60"
     }
   ]
 }

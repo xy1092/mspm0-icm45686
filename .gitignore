@@ -1,0 +1,14 @@
+build/
+build-*/
+*.o
+*.obj
+*.a
+*.out
+*.elf
+*.hex
+*.bin
+*.map
+compile_commands.json
+.cache/
+.vscode/
+.DS_Store

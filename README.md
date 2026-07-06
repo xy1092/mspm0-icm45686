@@ -94,6 +94,10 @@ void app_loop_5ms(void)
 The `examples/bsp_imu_adapter` directory contains a wrapper matching the
 `BSP_IMU_*` API commonly used in small MSPM0 car projects.
 
+The `examples/mspm0g3507_i2c1_pa10_pa11` directory is a complete MSPM0G3507
+polling test for ICM45686 wired as: AD0 to GND, CS to 3V3, SDA to PA10/I2C1-SDA,
+SCL to PA11/I2C1-SCL, optional INT1 to PA13.
+
 ## Notes
 
 - ICM45686 and OLED can share the same I2C bus if addresses do not conflict.

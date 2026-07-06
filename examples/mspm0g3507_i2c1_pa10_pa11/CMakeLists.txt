@@ -35,7 +35,9 @@ foreach(required IN ITEMS
   endif()
 endforeach()
 
-add_subdirectory("${REPO_ROOT}" "${CMAKE_BINARY_DIR}/mspm0_icm45686")
+if(NOT TARGET mspm0_icm45686)
+  add_subdirectory("${REPO_ROOT}" "${CMAKE_BINARY_DIR}/mspm0_icm45686")
+endif()
 target_include_directories(mspm0_icm45686 PUBLIC
   "${MSPM0_SDK_ROOT}/source"
   "${MSPM0_SDK_ROOT}/source/third_party/CMSIS/Core/Include"
@@ -61,6 +63,10 @@ add_executable(icm45686_test
   main.c
   ${SYSCFG_GENERATED_C}
   ${MSPM0_STARTUP_FILE}
+)
+
+set_target_properties(icm45686_test PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 
 target_include_directories(icm45686_test PRIVATE

@@ -98,6 +98,36 @@ The `examples/mspm0g3507_i2c1_pa10_pa11` directory is a complete MSPM0G3507
 polling test for ICM45686 wired as: AD0 to GND, CS to 3V3, SDA to PA10/I2C1-SDA,
 SCL to PA11/I2C1-SCL, optional INT1 to PA13.
 
+## VS Code MSPM0G3507 Test Workflow
+
+This repository includes a VS Code setup based on
+<https://github.com/xy1092/mspm0-cmake-jlink-config>. Open the repository root
+in VS Code and use the default build task:
+
+```bash
+./scripts/build.sh
+```
+
+The default firmware target is the MSPM0G3507 I2C1 PA10/PA11 test example. VS
+Code, CMake presets, and helper scripts all use the same output directory:
+
+```text
+examples/mspm0g3507_i2c1_pa10_pa11/build-vscode/icm45686_test.out
+examples/mspm0g3507_i2c1_pa10_pa11/build-vscode/icm45686_test.hex
+examples/mspm0g3507_i2c1_pa10_pa11/build-vscode/icm45686_test.bin
+```
+
+Useful tasks:
+
+- `Build Firmware`: generate SysConfig if needed, configure CMake, and build.
+- `Flash Firmware (J-Link)`: build and download the `.bin` with J-Link.
+- `Debug ICM45686 Test (J-Link)`: Cortex-Debug launch configuration.
+- `Serial Monitor 115200`: optional UART1 log monitor for PA8/PA9.
+
+The scripts auto-detect common local paths for TI MSPM0 SDK, SysConfig, GCC, and
+SEGGER J-Link. If needed, override them with `MSPM0_SDK_ROOT`, `SYSCFG_CLI`,
+`JLINK_EXE`, or `JLINK_GDB_SERVER`.
+
 ## Notes
 
 - ICM45686 and OLED can share the same I2C bus if addresses do not conflict.

@@ -1,0 +1,105 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Check MSPM0/J-Link Environment",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/check_env.sh",
+      "problemMatcher": []
+    },
+    {
+      "label": "Generate SysConfig",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/build.sh",
+      "args": [
+        "--configure-only",
+        "--generate-syscfg"
+      ],
+      "problemMatcher": [
+        "$gcc"
+      ]
+    },
+    {
+      "label": "Configure CMake",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/build.sh",
+      "args": [
+        "--configure-only"
+      ],
+      "problemMatcher": [
+        "$gcc"
+      ]
+    },
+    {
+      "label": "Build Firmware",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/build.sh",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [
+        "$gcc"
+      ]
+    },
+    {
+      "label": "Clean VS Code Build Directory",
+      "type": "shell",
+      "command": "cmake",
+      "args": [
+        "-E",
+        "rm",
+        "-rf",
+        "${workspaceFolder}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Rebuild Firmware",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Clean VS Code Build Directory",
+        "Build Firmware"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Flash Firmware (J-Link)",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/flash_jlink.sh",
+      "dependsOn": "Build Firmware",
+      "problemMatcher": []
+    },
+    {
+      "label": "Start J-Link GDB Server",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/jlink_gdb_server.sh",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Serial Monitor 115200",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/serial_monitor.sh",
+      "args": [
+        "${input:serialPort}",
+        "115200"
+      ],
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "serialPort",
+      "type": "promptString",
+      "description": "Serial device, for example /dev/ttyACM0 or /dev/ttyUSB0",
+      "default": "/dev/ttyACM0"
+    }
+  ]
+}

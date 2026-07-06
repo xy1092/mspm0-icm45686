@@ -1,0 +1,46 @@
+{
+  "cmake.generator": "Ninja",
+  "cmake.useCMakePresets": "always",
+  "cmake.defaultConfigurePreset": "mspm0g3507-icm45686-debug",
+  "cmake.defaultBuildPreset": "mspm0g3507-icm45686-build",
+  "cmake.configureOnOpen": false,
+  "cmake.showOptionsMovedNotification": false,
+  "cmake.buildDirectory": "${workspaceFolder}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode",
+  "terminal.integrated.cwd": "${workspaceFolder}",
+  "debug.openDebug": "openOnDebugBreak",
+  "C_Cpp.default.compilerPath": "/usr/bin/arm-none-eabi-gcc",
+  "C_Cpp.default.compileCommands": "${workspaceFolder}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode/compile_commands.json",
+  "C_Cpp.default.intelliSenseMode": "gcc-arm",
+  "C_Cpp.default.cStandard": "c11",
+  "C_Cpp.default.defines": [
+    "__MSPM0G3507__"
+  ],
+  "C_Cpp.default.includePath": [
+    "${workspaceFolder}/include",
+    "${workspaceFolder}/third_party/tdk_icm45686/src",
+    "${workspaceFolder}/examples/mspm0g3507_i2c1_pa10_pa11",
+    "${env:HOME}/ti/mspm0_sdk_2_10_00_04/mspm0_sdk_2_10_00_04/source",
+    "${env:HOME}/ti/mspm0_sdk_2_10_00_04/mspm0_sdk_2_10_00_04/source/third_party/CMSIS/Core/Include"
+  ],
+  "files.associations": {
+    "ti_msp_dl_config.h": "c",
+    "*.syscfg": "javascript"
+  },
+  "files.exclude": {
+    "**/.DS_Store": true,
+    "**/build": true,
+    "**/build-*": true
+  },
+  "search.exclude": {
+    "**/build": true,
+    "**/build-*": true
+  },
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.patterns": {
+    "*.syscfg": "ti_msp_dl_config.c, ti_msp_dl_config.h, device.opt, device.cmd.genlibs, device.lds.genlibs, device_linker.cmd, device_linker.lds, Event.dot"
+  },
+  "cortex-debug.armToolchainPath": "/usr/bin",
+  "cortex-debug.gdbPath": "/usr/bin/arm-none-eabi-gdb",
+  "ti-embedded-debug.automaticallyRunDependencyCheck": true,
+  "ti-embedded-debug.armToolchainPath": "/usr/bin"
+}

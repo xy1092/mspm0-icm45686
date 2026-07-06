@@ -1,0 +1,50 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "mspm0g3507-icm45686-debug",
+      "displayName": "MSPM0G3507 ICM45686 Debug",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "MSPM0_ICM45686_BUILD_MSPM0G3507_TEST": "ON"
+      }
+    },
+    {
+      "name": "mspm0g3507-icm45686-release",
+      "displayName": "MSPM0G3507 ICM45686 Release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode-release",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "MSPM0_ICM45686_BUILD_MSPM0G3507_TEST": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "mspm0g3507-icm45686-build",
+      "configurePreset": "mspm0g3507-icm45686-debug",
+      "targets": [
+        "icm45686_test"
+      ]
+    },
+    {
+      "name": "mspm0g3507-icm45686-release-build",
+      "configurePreset": "mspm0g3507-icm45686-release",
+      "targets": [
+        "icm45686_test"
+      ]
+    }
+  ]
+}

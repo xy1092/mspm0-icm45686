@@ -1,0 +1,80 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug ICM45686 Test (J-Link)",
+      "type": "cortex-debug",
+      "request": "launch",
+      "servertype": "jlink",
+      "cwd": "${workspaceFolder}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode",
+      "executable": "${workspaceFolder}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode/icm45686_test.out",
+      "gdbPath": "/usr/bin/arm-none-eabi-gdb",
+      "serverpath": "${workspaceFolder}/scripts/jlink_gdb_server.sh",
+      "device": "MSPM0G3507",
+      "deviceName": "MSPM0G3507",
+      "interface": "swd",
+      "swoConfig": {
+        "enabled": false
+      },
+      "serverArgs": [
+        "-speed",
+        "1000"
+      ],
+      "serialNumber": "${input:jlinkSerialNumber}",
+      "runToEntryPoint": "main",
+      "showDevDebugOutput": "none",
+      "skipFiles": [
+        "/usr/**",
+        "**/libgcc/**",
+        "**/newlib/**",
+        "/startdir/**"
+      ],
+      "svdFile": "${env:HOME}/.vscode/extensions/ti-development-tools.cortex-debug-dp-mspm0-1.0.2/data/MSPM0G350X.svd",
+      "preLaunchCommands": [
+        "monitor reset halt",
+        "load"
+      ],
+      "postLaunchCommands": [
+        "monitor halt"
+      ],
+      "preLaunchTask": "Build Firmware"
+    },
+    {
+      "name": "Attach ICM45686 Test (J-Link)",
+      "type": "cortex-debug",
+      "request": "attach",
+      "servertype": "jlink",
+      "cwd": "${workspaceFolder}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode",
+      "executable": "${workspaceFolder}/examples/mspm0g3507_i2c1_pa10_pa11/build-vscode/icm45686_test.out",
+      "gdbPath": "/usr/bin/arm-none-eabi-gdb",
+      "serverpath": "${workspaceFolder}/scripts/jlink_gdb_server.sh",
+      "device": "MSPM0G3507",
+      "deviceName": "MSPM0G3507",
+      "interface": "swd",
+      "swoConfig": {
+        "enabled": false
+      },
+      "serverArgs": [
+        "-speed",
+        "1000"
+      ],
+      "serialNumber": "${input:jlinkSerialNumber}",
+      "showDevDebugOutput": "none",
+      "skipFiles": [
+        "/usr/**",
+        "**/libgcc/**",
+        "**/newlib/**",
+        "/startdir/**"
+      ],
+      "svdFile": "${env:HOME}/.vscode/extensions/ti-development-tools.cortex-debug-dp-mspm0-1.0.2/data/MSPM0G350X.svd"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "jlinkSerialNumber",
+      "type": "promptString",
+      "description": "J-Link serial number. Leave blank to auto-select.",
+      "default": ""
+    }
+  ]
+}

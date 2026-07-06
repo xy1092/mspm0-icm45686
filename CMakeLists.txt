@@ -14,3 +14,12 @@ target_include_directories(mspm0_icm45686 PUBLIC
 )
 
 target_link_libraries(mspm0_icm45686 PUBLIC m)
+
+option(MSPM0_ICM45686_BUILD_MSPM0G3507_TEST
+  "Build the MSPM0G3507 ICM45686 I2C1 PA10/PA11 test firmware"
+  OFF)
+
+if(MSPM0_ICM45686_BUILD_MSPM0G3507_TEST)
+  enable_language(ASM)
+  add_subdirectory(examples/mspm0g3507_i2c1_pa10_pa11)
+endif()

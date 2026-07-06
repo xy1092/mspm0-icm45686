@@ -1,5 +1,7 @@
 build/
 build-*/
+**/build/
+**/build-*/
 *.o
 *.obj
 *.a
@@ -10,5 +12,4 @@ build-*/
 *.map
 compile_commands.json
 .cache/
-.vscode/
 .DS_Store

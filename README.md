@@ -23,7 +23,7 @@ Only the minimum files needed for register polling are included here:
 
 - I2C register polling on MSPM0 DriverLib
 - WHO_AM_I check, expected value `0xE9`
-- Default I2C address `0x68`
+- I2C transport at address `0x68` and 4-wire SPI transport
 - Accel configured to 100 Hz, 16 g
 - Gyro configured to 100 Hz, 2000 dps
 - Cached accel, gyro, temperature, and simple pitch/roll/yaw complementary filter
@@ -32,7 +32,6 @@ Not included yet:
 
 - FIFO interrupt mode
 - APEX/eDMP features
-- SPI transport
 - Multi-instance support
 
 ## Integration
@@ -95,8 +94,8 @@ The `examples/bsp_imu_adapter` directory contains a wrapper matching the
 `BSP_IMU_*` API commonly used in small MSPM0 car projects.
 
 The `examples/mspm0g3507_i2c1_pa10_pa11` directory is a complete MSPM0G3507
-polling test for ICM45686 wired as: AD0 to GND, CS to 3V3, SDA to PA10/I2C1-SDA,
-SCL to PA11/I2C1-SCL, optional INT1 to PA13.
+polling test for ICM45686 wired as: MISO to PB7/SPI1-POCI, MOSI to
+PB8/SPI1-PICO, SCLK to PB9/SPI1-SCK, CS to PB6 GPIO, optional INT1 to PA13.
 
 ## VS Code MSPM0G3507 Test Workflow
 
@@ -108,7 +107,7 @@ in VS Code and use the default build task:
 ./scripts/build.sh
 ```
 
-The default firmware target is the MSPM0G3507 I2C1 PA10/PA11 test example. VS
+The default firmware target is the MSPM0G3507 SPI1 PB7/PB8/PB9/PB6 test example. VS
 Code, CMake presets, and helper scripts all use the same output directory:
 
 ```text

@@ -13,6 +13,8 @@
 #endif
 
 #define ICM45686_I2C_TX_FIFO_BYTES 8u
+#define ICM45686_SPI_READ_BIT       0x80u
+#define ICM45686_SPI_WRITE_MASK     0x7Fu
 #define ICM45686_RAW_MAX           32768.0f
 #define ICM45686_DEFAULT_WAIT      100000u
 
@@ -157,6 +159,136 @@ static int icm_i2c_read(void *context, uint8_t reg, uint8_t *buf, uint32_t len)
     return i2c_wait_idle(dev);
 }
 
+static void spi_cs_low(icm45686_mspm0_t *dev)
+{
+    if (dev->cs_port != NULL && dev->cs_pin != 0u) {
+        DL_GPIO_clearPins(dev->cs_port, dev->cs_pin);
+        icm_sleep_us(2u);
+    }
+}
+
+static void spi_cs_high(icm45686_mspm0_t *dev)
+{
+    if (dev->cs_port != NULL && dev->cs_pin != 0u) {
+        DL_GPIO_setPins(dev->cs_port, dev->cs_pin);
+        icm_sleep_us(2u);
+    }
+}
+
+static int spi_wait_not_busy(icm45686_mspm0_t *dev)
+{
+    uint32_t timeout = dev->wait_limit;
+
+    while (DL_SPI_isBusy(dev->spi)) {
+        if (timeout-- == 0u) {
+            return -1;
+        }
+    }
+
+    return 0;
+}
+
+static void spi_drain_rx(icm45686_mspm0_t *dev)
+{
+    while (!DL_SPI_isRXFIFOEmpty(dev->spi)) {
+        (void)DL_SPI_receiveData8(dev->spi);
+    }
+}
+
+static int spi_transfer8(icm45686_mspm0_t *dev, uint8_t tx, uint8_t *rx)
+{
+    uint32_t timeout = dev->wait_limit;
+
+    while (DL_SPI_isTXFIFOFull(dev->spi)) {
+        if (timeout-- == 0u) {
+            return -1;
+        }
+    }
+
+    DL_SPI_transmitData8(dev->spi, tx);
+
+    timeout = dev->wait_limit;
+    while (DL_SPI_isRXFIFOEmpty(dev->spi)) {
+        if (timeout-- == 0u) {
+            return -1;
+        }
+    }
+
+    if (rx != NULL) {
+        *rx = DL_SPI_receiveData8(dev->spi);
+    } else {
+        (void)DL_SPI_receiveData8(dev->spi);
+    }
+
+    return 0;
+}
+
+static int icm_spi_write(void *context, uint8_t reg, const uint8_t *buf, uint32_t len)
+{
+    icm45686_mspm0_t *dev = (icm45686_mspm0_t *)context;
+
+    if (dev == NULL || dev->spi == NULL || buf == NULL || len == 0u) {
+        return -1;
+    }
+
+    if (spi_wait_not_busy(dev) != 0) {
+        return -1;
+    }
+    spi_drain_rx(dev);
+    spi_cs_low(dev);
+
+    if (spi_transfer8(dev, (uint8_t)(reg & ICM45686_SPI_WRITE_MASK), NULL) != 0) {
+        spi_cs_high(dev);
+        return -1;
+    }
+    for (uint32_t i = 0; i < len; ++i) {
+        if (spi_transfer8(dev, buf[i], NULL) != 0) {
+            spi_cs_high(dev);
+            return -1;
+        }
+    }
+
+    if (spi_wait_not_busy(dev) != 0) {
+        spi_cs_high(dev);
+        return -1;
+    }
+    spi_cs_high(dev);
+    return 0;
+}
+
+static int icm_spi_read(void *context, uint8_t reg, uint8_t *buf, uint32_t len)
+{
+    icm45686_mspm0_t *dev = (icm45686_mspm0_t *)context;
+
+    if (dev == NULL || dev->spi == NULL || buf == NULL || len == 0u) {
+        return -1;
+    }
+
+    if (spi_wait_not_busy(dev) != 0) {
+        return -1;
+    }
+    spi_drain_rx(dev);
+    spi_cs_low(dev);
+
+    if (spi_transfer8(dev, (uint8_t)(reg | ICM45686_SPI_READ_BIT), NULL) != 0) {
+        spi_cs_high(dev);
+        return -1;
+    }
+    for (uint32_t i = 0; i < len; ++i) {
+        if (spi_transfer8(dev, 0x00u, &buf[i]) != 0) {
+            spi_cs_high(dev);
+            return -1;
+        }
+    }
+
+    if (spi_wait_not_busy(dev) != 0) {
+        spi_cs_high(dev);
+        return -1;
+    }
+    spi_cs_high(dev);
+    return 0;
+}
+
 static void clear_measurements(icm45686_mspm0_t *dev)
 {
     dev->ax_g = 0.0f;
@@ -195,6 +327,33 @@ void ICM45686_MSPM0_InitHandle(icm45686_mspm0_t *dev,
     dev->tdk.transport.sleep_us = icm_sleep_us;
 }
 
+void ICM45686_MSPM0_InitHandleSPI(icm45686_mspm0_t *dev,
+                                  SPI_Regs *spi,
+                                  GPIO_Regs *cs_port,
+                                  uint32_t cs_pin)
+{
+    if (dev == NULL) {
+        return;
+    }
+
+    memset(dev, 0, sizeof(*dev));
+    dev->spi = spi;
+    dev->cs_port = cs_port;
+    dev->cs_pin = cs_pin;
+    dev->wait_limit = ICM45686_DEFAULT_WAIT;
+    dev->accel_fsr_g = ICM45686_MSPM0_DEFAULT_ACCEL_FSR_G;
+    dev->gyro_fsr_dps = ICM45686_MSPM0_DEFAULT_GYRO_FSR_DPS;
+    dev->filter_dt_s = 1.0f / (float)ICM45686_MSPM0_DEFAULT_ODR_HZ;
+    dev->filter_alpha = 0.98f;
+
+    spi_cs_high(dev);
+    dev->tdk.transport.context = dev;
+    dev->tdk.transport.read_reg = icm_spi_read;
+    dev->tdk.transport.write_reg = icm_spi_write;
+    dev->tdk.transport.serif_type = UI_SPI4;
+    dev->tdk.transport.sleep_us = icm_sleep_us;
+}
+
 void ICM45686_MSPM0_SetFilter(icm45686_mspm0_t *dev, float dt_s, float alpha)
 {
     if (dev == NULL) {
@@ -206,6 +365,20 @@ void ICM45686_MSPM0_SetFilter(icm45686_mspm0_t *dev, float dt_s, float alpha)
     if (alpha >= 0.0f && alpha <= 1.0f) {
         dev->filter_alpha = alpha;
     }
+}
+
+void ICM45686_MSPM0_SetGyroBias(icm45686_mspm0_t *dev,
+                                float gx_bias_dps,
+                                float gy_bias_dps,
+                                float gz_bias_dps)
+{
+    if (dev == NULL) {
+        return;
+    }
+
+    dev->gyro_bias_x_dps = gx_bias_dps;
+    dev->gyro_bias_y_dps = gy_bias_dps;
+    dev->gyro_bias_z_dps = gz_bias_dps;
 }
 
 int ICM45686_MSPM0_ReadWhoAmI(icm45686_mspm0_t *dev, uint8_t *whoami)
@@ -221,13 +394,24 @@ int ICM45686_MSPM0_Begin(icm45686_mspm0_t *dev)
     int status = INV_IMU_OK;
     uint8_t who = 0u;
 
-    if (dev == NULL || dev->i2c == NULL) {
+    if (dev == NULL || (dev->i2c == NULL && dev->spi == NULL)) {
         return INV_IMU_ERROR_BAD_ARG;
     }
 
     dev->ready = 0u;
     clear_measurements(dev);
     icm_sleep_us(3000u);
+
+    if (dev->spi != NULL) {
+        drive_config0_t drive_config0;
+
+        drive_config0.pads_spi_slew = DRIVE_CONFIG0_PADS_SPI_SLEW_TYP_10NS;
+        status |= inv_imu_write_reg(&dev->tdk, DRIVE_CONFIG0, 1, (uint8_t *)&drive_config0);
+        if (status != INV_IMU_OK) {
+            return status;
+        }
+        icm_sleep_us(2u);
+    }
 
     status |= ICM45686_MSPM0_ReadWhoAmI(dev, &who);
     if (status != INV_IMU_OK || who != INV_IMU_WHOAMI) {
@@ -269,9 +453,12 @@ int ICM45686_MSPM0_Update(icm45686_mspm0_t *dev)
     dev->ax_g = ((float)raw.accel_data[0] * dev->accel_fsr_g) / ICM45686_RAW_MAX;
     dev->ay_g = ((float)raw.accel_data[1] * dev->accel_fsr_g) / ICM45686_RAW_MAX;
     dev->az_g = ((float)raw.accel_data[2] * dev->accel_fsr_g) / ICM45686_RAW_MAX;
-    dev->gx_dps = ((float)raw.gyro_data[0] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX;
-    dev->gy_dps = ((float)raw.gyro_data[1] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX;
-    dev->gz_dps = ((float)raw.gyro_data[2] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX;
+    dev->gx_dps = ((float)raw.gyro_data[0] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX -
+                  dev->gyro_bias_x_dps;
+    dev->gy_dps = ((float)raw.gyro_data[1] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX -
+                  dev->gyro_bias_y_dps;
+    dev->gz_dps = ((float)raw.gyro_data[2] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX -
+                  dev->gyro_bias_z_dps;
     dev->temp_c = 25.0f + ((float)raw.temp_data / 128.0f);
 
     float acc_pitch = atan2f(dev->ay_g, dev->az_g) * 57.2957795f;

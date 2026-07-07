@@ -78,22 +78,6 @@ extern "C" {
 
 
 
-
-/* Defines for I2C_ICM */
-#define I2C_ICM_INST                                                        I2C1
-#define I2C_ICM_INST_IRQHandler                                  I2C1_IRQHandler
-#define I2C_ICM_INST_INT_IRQN                                      I2C1_INT_IRQn
-#define I2C_ICM_BUS_SPEED_HZ                                              400000
-#define GPIO_I2C_ICM_SDA_PORT                                              GPIOA
-#define GPIO_I2C_ICM_SDA_PIN                                      DL_GPIO_PIN_10
-#define GPIO_I2C_ICM_IOMUX_SDA                                   (IOMUX_PINCM21)
-#define GPIO_I2C_ICM_IOMUX_SDA_FUNC                    IOMUX_PINCM21_PF_I2C1_SDA
-#define GPIO_I2C_ICM_SCL_PORT                                              GPIOA
-#define GPIO_I2C_ICM_SCL_PIN                                      DL_GPIO_PIN_11
-#define GPIO_I2C_ICM_IOMUX_SCL                                   (IOMUX_PINCM22)
-#define GPIO_I2C_ICM_IOMUX_SCL_FUNC                    IOMUX_PINCM22_PF_I2C1_SCL
-
-
 /* Defines for UART_DEBUG */
 #define UART_DEBUG_INST                                                    UART1
 #define UART_DEBUG_INST_FREQUENCY                                       32000000
@@ -114,13 +98,38 @@ extern "C" {
 
 
 
+/* Defines for SPI_ICM */
+#define SPI_ICM_INST                                                       SPI1
+#define SPI_ICM_INST_IRQHandler                                 SPI1_IRQHandler
+#define SPI_ICM_INST_INT_IRQN                                     SPI1_INT_IRQn
+#define GPIO_SPI_ICM_PICO_PORT                                            GPIOB
+#define GPIO_SPI_ICM_PICO_PIN                                     DL_GPIO_PIN_8
+#define GPIO_SPI_ICM_IOMUX_PICO                                 (IOMUX_PINCM25)
+#define GPIO_SPI_ICM_IOMUX_PICO_FUNC                 IOMUX_PINCM25_PF_SPI1_PICO
+#define GPIO_SPI_ICM_POCI_PORT                                            GPIOB
+#define GPIO_SPI_ICM_POCI_PIN                                     DL_GPIO_PIN_7
+#define GPIO_SPI_ICM_IOMUX_POCI                                 (IOMUX_PINCM24)
+#define GPIO_SPI_ICM_IOMUX_POCI_FUNC                 IOMUX_PINCM24_PF_SPI1_POCI
+/* GPIO configuration for SPI_ICM */
+#define GPIO_SPI_ICM_SCLK_PORT                                            GPIOB
+#define GPIO_SPI_ICM_SCLK_PIN                                     DL_GPIO_PIN_9
+#define GPIO_SPI_ICM_IOMUX_SCLK                                 (IOMUX_PINCM26)
+#define GPIO_SPI_ICM_IOMUX_SCLK_FUNC                 IOMUX_PINCM26_PF_SPI1_SCLK
+
+
 
 /* Port definition for Pin Group GPIO_ICM */
-#define GPIO_ICM_PORT                                                    (GPIOA)
+#define GPIO_ICM_PORT                                                    (GPIOB)
+
+/* Defines for ICM_CS: GPIOB.6 with pinCMx 23 on package pin 58 */
+#define GPIO_ICM_ICM_CS_PIN                                      (DL_GPIO_PIN_6)
+#define GPIO_ICM_ICM_CS_IOMUX                                    (IOMUX_PINCM23)
+/* Port definition for Pin Group GPIO_ICM_INT */
+#define GPIO_ICM_INT_PORT                                                (GPIOA)
 
 /* Defines for ICM_INT1: GPIOA.13 with pinCMx 35 on package pin 6 */
-#define GPIO_ICM_ICM_INT1_PIN                                   (DL_GPIO_PIN_13)
-#define GPIO_ICM_ICM_INT1_IOMUX                                  (IOMUX_PINCM35)
+#define GPIO_ICM_INT_ICM_INT1_PIN                               (DL_GPIO_PIN_13)
+#define GPIO_ICM_INT_ICM_INT1_IOMUX                              (IOMUX_PINCM35)
 
 
 /* clang-format on */
@@ -130,8 +139,8 @@ void SYSCFG_DL_initPower(void);
 void SYSCFG_DL_GPIO_init(void);
 void SYSCFG_DL_SYSCTL_init(void);
 void SYSCFG_DL_SYSCTL_CLK_init(void);
-void SYSCFG_DL_I2C_ICM_init(void);
 void SYSCFG_DL_UART_DEBUG_init(void);
+void SYSCFG_DL_SPI_ICM_init(void);
 
 
 bool SYSCFG_DL_saveConfiguration(void);

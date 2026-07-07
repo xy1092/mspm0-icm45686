@@ -177,7 +177,7 @@ class PosixSerial:
 
 
 def parse_text_sample(line: str, host_time_s: float, elapsed_s: float) -> Optional[Sample]:
-    m = TEXT_SAMPLE_RE.search(line)
+    m = TEXT_SAMPLE_RE.fullmatch(line.strip())
     if not m:
         return None
 

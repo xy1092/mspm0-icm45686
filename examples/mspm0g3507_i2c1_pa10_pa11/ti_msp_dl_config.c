@@ -40,6 +40,8 @@
 
 #include "ti_msp_dl_config.h"
 
+DL_SPI_backupConfig gSPI_ICMBackup;
+
 /*
  *  ======== SYSCFG_DL_init ========
  *  Perform any initialization needed before using any board APIs
@@ -50,24 +52,48 @@ SYSCONFIG_WEAK void SYSCFG_DL_init(void)
     SYSCFG_DL_GPIO_init();
     /* Module-Specific Initializations*/
     SYSCFG_DL_SYSCTL_init();
-    SYSCFG_DL_I2C_ICM_init();
     SYSCFG_DL_UART_DEBUG_init();
+    SYSCFG_DL_SPI_ICM_init();
     SYSCFG_DL_SYSCTL_CLK_init();
+    /* Ensure backup structures have no valid state */
+
+	gSPI_ICMBackup.backupRdy 	= false;
+
+}
+/*
+ * User should take care to save and restore register configuration in application.
+ * See Retention Configuration section for more details.
+ */
+SYSCONFIG_WEAK bool SYSCFG_DL_saveConfiguration(void)
+{
+    bool retStatus = true;
+
+	retStatus &= DL_SPI_saveConfiguration(SPI_ICM_INST, &gSPI_ICMBackup);
+
+    return retStatus;
 }
 
 
+SYSCONFIG_WEAK bool SYSCFG_DL_restoreConfiguration(void)
+{
+    bool retStatus = true;
+
+	retStatus &= DL_SPI_restoreConfiguration(SPI_ICM_INST, &gSPI_ICMBackup);
+
+    return retStatus;
+}
 
 SYSCONFIG_WEAK void SYSCFG_DL_initPower(void)
 {
     DL_GPIO_reset(GPIOA);
     DL_GPIO_reset(GPIOB);
-    DL_I2C_reset(I2C_ICM_INST);
     DL_UART_Main_reset(UART_DEBUG_INST);
+    DL_SPI_reset(SPI_ICM_INST);
 
     DL_GPIO_enablePower(GPIOA);
     DL_GPIO_enablePower(GPIOB);
-    DL_I2C_enablePower(I2C_ICM_INST);
     DL_UART_Main_enablePower(UART_DEBUG_INST);
+    DL_SPI_enablePower(SPI_ICM_INST);
     delay_cycles(POWER_STARTUP_DELAY);
 }
 
@@ -86,9 +112,8 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
         IOMUX_PINCM5, IOMUX_PINCM6, IOMUX_PINCM7, IOMUX_PINCM8,
         IOMUX_PINCM9, IOMUX_PINCM10, IOMUX_PINCM11, IOMUX_PINCM12,
         IOMUX_PINCM13, IOMUX_PINCM14, IOMUX_PINCM15, IOMUX_PINCM16,
-        IOMUX_PINCM17, IOMUX_PINCM18, IOMUX_PINCM23, IOMUX_PINCM24,
-        IOMUX_PINCM25, IOMUX_PINCM26, IOMUX_PINCM27, IOMUX_PINCM28,
-        IOMUX_PINCM29
+        IOMUX_PINCM17, IOMUX_PINCM18, IOMUX_PINCM21, IOMUX_PINCM22,
+        IOMUX_PINCM27, IOMUX_PINCM28, IOMUX_PINCM29
     };
 
     for(int i = 0; i < sizeof(unusedPinIndexes)/sizeof(unusedPinIndexes[0]); i++)
@@ -103,7 +128,7 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
         DL_GPIO_PIN_27 | DL_GPIO_PIN_0 | DL_GPIO_PIN_1 | DL_GPIO_PIN_28 |
         DL_GPIO_PIN_29 | DL_GPIO_PIN_30 | DL_GPIO_PIN_31 | DL_GPIO_PIN_2 |
         DL_GPIO_PIN_3 | DL_GPIO_PIN_4 | DL_GPIO_PIN_5 | DL_GPIO_PIN_6 |
-        DL_GPIO_PIN_7));
+        DL_GPIO_PIN_7 | DL_GPIO_PIN_10 | DL_GPIO_PIN_11));
     DL_GPIO_enableOutput(GPIOA,
         (DL_GPIO_PIN_12 | DL_GPIO_PIN_14 | DL_GPIO_PIN_15 | DL_GPIO_PIN_16 |
         DL_GPIO_PIN_17 | DL_GPIO_PIN_18 | DL_GPIO_PIN_21 | DL_GPIO_PIN_22 |
@@ -111,45 +136,42 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
         DL_GPIO_PIN_27 | DL_GPIO_PIN_0 | DL_GPIO_PIN_1 | DL_GPIO_PIN_28 |
         DL_GPIO_PIN_29 | DL_GPIO_PIN_30 | DL_GPIO_PIN_31 | DL_GPIO_PIN_2 |
         DL_GPIO_PIN_3 | DL_GPIO_PIN_4 | DL_GPIO_PIN_5 | DL_GPIO_PIN_6 |
-        DL_GPIO_PIN_7));
+        DL_GPIO_PIN_7 | DL_GPIO_PIN_10 | DL_GPIO_PIN_11));
     DL_GPIO_clearPins(GPIOB,
         (DL_GPIO_PIN_13 | DL_GPIO_PIN_14 | DL_GPIO_PIN_15 | DL_GPIO_PIN_16 |
         DL_GPIO_PIN_17 | DL_GPIO_PIN_18 | DL_GPIO_PIN_19 | DL_GPIO_PIN_20 |
         DL_GPIO_PIN_21 | DL_GPIO_PIN_22 | DL_GPIO_PIN_23 | DL_GPIO_PIN_24 |
         DL_GPIO_PIN_25 | DL_GPIO_PIN_26 | DL_GPIO_PIN_27 | DL_GPIO_PIN_0 |
         DL_GPIO_PIN_1 | DL_GPIO_PIN_2 | DL_GPIO_PIN_3 | DL_GPIO_PIN_4 |
-        DL_GPIO_PIN_5 | DL_GPIO_PIN_6 | DL_GPIO_PIN_7 | DL_GPIO_PIN_8 |
-        DL_GPIO_PIN_9 | DL_GPIO_PIN_10 | DL_GPIO_PIN_11 | DL_GPIO_PIN_12));
+        DL_GPIO_PIN_5 | DL_GPIO_PIN_10 | DL_GPIO_PIN_11 | DL_GPIO_PIN_12));
     DL_GPIO_enableOutput(GPIOB,
         (DL_GPIO_PIN_13 | DL_GPIO_PIN_14 | DL_GPIO_PIN_15 | DL_GPIO_PIN_16 |
         DL_GPIO_PIN_17 | DL_GPIO_PIN_18 | DL_GPIO_PIN_19 | DL_GPIO_PIN_20 |
         DL_GPIO_PIN_21 | DL_GPIO_PIN_22 | DL_GPIO_PIN_23 | DL_GPIO_PIN_24 |
         DL_GPIO_PIN_25 | DL_GPIO_PIN_26 | DL_GPIO_PIN_27 | DL_GPIO_PIN_0 |
         DL_GPIO_PIN_1 | DL_GPIO_PIN_2 | DL_GPIO_PIN_3 | DL_GPIO_PIN_4 |
-        DL_GPIO_PIN_5 | DL_GPIO_PIN_6 | DL_GPIO_PIN_7 | DL_GPIO_PIN_8 |
-        DL_GPIO_PIN_9 | DL_GPIO_PIN_10 | DL_GPIO_PIN_11 | DL_GPIO_PIN_12));
-
-    
-	DL_GPIO_initPeripheralInputFunctionFeatures(
-		 GPIO_I2C_ICM_IOMUX_SDA, GPIO_I2C_ICM_IOMUX_SDA_FUNC,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
-		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
-	DL_GPIO_initPeripheralInputFunctionFeatures(
-		 GPIO_I2C_ICM_IOMUX_SCL, GPIO_I2C_ICM_IOMUX_SCL_FUNC,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
-		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
-    DL_GPIO_enableHiZ(GPIO_I2C_ICM_IOMUX_SDA);
-    DL_GPIO_enableHiZ(GPIO_I2C_ICM_IOMUX_SCL);
+        DL_GPIO_PIN_5 | DL_GPIO_PIN_10 | DL_GPIO_PIN_11 | DL_GPIO_PIN_12));
 
     DL_GPIO_initPeripheralOutputFunction(
         GPIO_UART_DEBUG_IOMUX_TX, GPIO_UART_DEBUG_IOMUX_TX_FUNC);
     DL_GPIO_initPeripheralInputFunction(
         GPIO_UART_DEBUG_IOMUX_RX, GPIO_UART_DEBUG_IOMUX_RX_FUNC);
 
-    DL_GPIO_initDigitalInputFeatures(GPIO_ICM_ICM_INT1_IOMUX,
+    DL_GPIO_initPeripheralOutputFunction(
+        GPIO_SPI_ICM_IOMUX_SCLK, GPIO_SPI_ICM_IOMUX_SCLK_FUNC);
+    DL_GPIO_initPeripheralOutputFunction(
+        GPIO_SPI_ICM_IOMUX_PICO, GPIO_SPI_ICM_IOMUX_PICO_FUNC);
+    DL_GPIO_initPeripheralInputFunction(
+        GPIO_SPI_ICM_IOMUX_POCI, GPIO_SPI_ICM_IOMUX_POCI_FUNC);
+
+    DL_GPIO_initDigitalOutput(GPIO_ICM_ICM_CS_IOMUX);
+
+    DL_GPIO_initDigitalInputFeatures(GPIO_ICM_INT_ICM_INT1_IOMUX,
 		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
+    DL_GPIO_setPins(GPIO_ICM_PORT, GPIO_ICM_ICM_CS_PIN);
+    DL_GPIO_enableOutput(GPIO_ICM_PORT, GPIO_ICM_ICM_CS_PIN);
 
 }
 
@@ -180,34 +202,6 @@ SYSCONFIG_WEAK void SYSCFG_DL_SYSCTL_CLK_init(void) {
 }
 
 
-
-static const DL_I2C_ClockConfig gI2C_ICMClockConfig = {
-    .clockSel = DL_I2C_CLOCK_BUSCLK,
-    .divideRatio = DL_I2C_CLOCK_DIVIDE_1,
-};
-
-SYSCONFIG_WEAK void SYSCFG_DL_I2C_ICM_init(void) {
-
-    DL_I2C_setClockConfig(I2C_ICM_INST,
-        (DL_I2C_ClockConfig *) &gI2C_ICMClockConfig);
-    DL_I2C_setAnalogGlitchFilterPulseWidth(I2C_ICM_INST,
-        DL_I2C_ANALOG_GLITCH_FILTER_WIDTH_50NS);
-    DL_I2C_enableAnalogGlitchFilter(I2C_ICM_INST);
-
-    /* Configure Controller Mode */
-    DL_I2C_resetControllerTransfer(I2C_ICM_INST);
-    /* Set frequency to 400000 Hz*/
-    DL_I2C_setTimerPeriod(I2C_ICM_INST, 7);
-    DL_I2C_setControllerTXFIFOThreshold(I2C_ICM_INST, DL_I2C_TX_FIFO_LEVEL_EMPTY);
-    DL_I2C_setControllerRXFIFOThreshold(I2C_ICM_INST, DL_I2C_RX_FIFO_LEVEL_BYTES_1);
-    DL_I2C_enableControllerClockStretching(I2C_ICM_INST);
-
-
-    /* Enable module */
-    DL_I2C_enableController(I2C_ICM_INST);
-
-
-}
 
 static const DL_UART_Main_ClockConfig gUART_DEBUGClockConfig = {
     .clockSel    = DL_UART_MAIN_CLOCK_BUSCLK,
@@ -243,5 +237,37 @@ SYSCONFIG_WEAK void SYSCFG_DL_UART_DEBUG_init(void)
     DL_UART_Main_setTXFIFOThreshold(UART_DEBUG_INST, DL_UART_TX_FIFO_LEVEL_ONE_ENTRY);
 
     DL_UART_Main_enable(UART_DEBUG_INST);
+}
+
+static const DL_SPI_Config gSPI_ICM_config = {
+    .mode        = DL_SPI_MODE_CONTROLLER,
+    .frameFormat = DL_SPI_FRAME_FORMAT_MOTO3_POL1_PHA1,
+    .parity      = DL_SPI_PARITY_NONE,
+    .dataSize    = DL_SPI_DATA_SIZE_8,
+    .bitOrder    = DL_SPI_BIT_ORDER_MSB_FIRST,
+};
+
+static const DL_SPI_ClockConfig gSPI_ICM_clockConfig = {
+    .clockSel    = DL_SPI_CLOCK_BUSCLK,
+    .divideRatio = DL_SPI_CLOCK_DIVIDE_RATIO_1
+};
+
+SYSCONFIG_WEAK void SYSCFG_DL_SPI_ICM_init(void) {
+    DL_SPI_setClockConfig(SPI_ICM_INST, (DL_SPI_ClockConfig *) &gSPI_ICM_clockConfig);
+
+    DL_SPI_init(SPI_ICM_INST, (DL_SPI_Config *) &gSPI_ICM_config);
+
+    /* Configure Controller mode */
+    /*
+     * Set the bit rate clock divider to generate the serial output clock
+     *     outputBitRate = (spiInputClock) / ((1 + SCR) * 2)
+     *     2000000 = (32000000)/((1 + 7) * 2)
+     */
+    DL_SPI_setBitRateSerialClockDivider(SPI_ICM_INST, 7);
+    /* Set RX and TX FIFO threshold levels */
+    DL_SPI_setFIFOThreshold(SPI_ICM_INST, DL_SPI_RX_FIFO_LEVEL_1_2_FULL, DL_SPI_TX_FIFO_LEVEL_1_2_EMPTY);
+
+    /* Enable module */
+    DL_SPI_enable(SPI_ICM_INST);
 }
 

@@ -4,10 +4,10 @@
  * Wiring:
  *   ICM45686 VCC      -> 3V3
  *   ICM45686 GND      -> GND
- *   ICM45686 AD0/MISO -> GND      (I2C address 0x68)
- *   ICM45686 SDA/MOSI -> PA10/A10 (I2C1 SDA)
- *   ICM45686 SCL/SCLK -> PA11/A11 (I2C1 SCL)
- *   ICM45686 CS       -> 3V3      (select I2C)
+ *   ICM45686 AD0/MISO -> PB7 (SPI1 POCI/MISO)
+ *   ICM45686 SDA/MOSI -> PB8 (SPI1 PICO/MOSI)
+ *   ICM45686 SCL/SCLK -> PB9 (SPI1 SCLK)
+ *   ICM45686 CS       -> PB6 (manual GPIO chip select)
  *   ICM45686 INT1     -> PA13/A13 optional GPIO input
  */
 
@@ -18,11 +18,12 @@
 const Board = scripting.addModule("/ti/driverlib/Board", {}, false);
 const SYSCTL = scripting.addModule("/ti/driverlib/SYSCTL");
 const GPIO = scripting.addModule("/ti/driverlib/GPIO", {}, false);
-const I2C = scripting.addModule("/ti/driverlib/I2C", {}, false);
+const SPI = scripting.addModule("/ti/driverlib/SPI", {}, false);
 const UART = scripting.addModule("/ti/driverlib/UART", {}, false);
 
 const GPIO_ICM = GPIO.addInstance();
-const I2C_ICM = I2C.addInstance();
+const GPIO_ICM_INT = GPIO.addInstance();
+const SPI_ICM = SPI.addInstance();
 const UART_DEBUG = UART.addInstance();
 
 Board.configureUnused = true;
@@ -32,23 +33,33 @@ SYSCTL.clockTreeEn = true;
 SYSCTL.validateClkStatus = true;
 
 GPIO_ICM.$name = "GPIO_ICM";
-GPIO_ICM.port = "PORTA";
-GPIO_ICM.portSegment = "Lower";
-GPIO_ICM.associatedPins[0].$name = "ICM_INT1";
-GPIO_ICM.associatedPins[0].direction = "INPUT";
-GPIO_ICM.associatedPins[0].assignedPort = "PORTA";
-GPIO_ICM.associatedPins[0].assignedPortSegment = "Lower";
-GPIO_ICM.associatedPins[0].assignedPin = "13";
-GPIO_ICM.associatedPins[0].pin.$assign = "PA13";
+GPIO_ICM.port = "PORTB";
+GPIO_ICM.associatedPins[0].$name = "ICM_CS";
+GPIO_ICM.associatedPins[0].direction = "OUTPUT";
+GPIO_ICM.associatedPins[0].initialValue = "SET";
+GPIO_ICM.associatedPins[0].assignedPort = "PORTB";
+GPIO_ICM.associatedPins[0].assignedPin = "6";
+GPIO_ICM.associatedPins[0].pin.$assign = "PB6";
 
-I2C_ICM.$name = "I2C_ICM";
-I2C_ICM.basicEnableController = true;
-I2C_ICM.basicControllerBusSpeed = 400000;
-I2C_ICM.peripheral.$assign = "I2C1";
-I2C_ICM.peripheral.sdaPin.$assign = "PA10";
-I2C_ICM.peripheral.sclPin.$assign = "PA11";
-I2C_ICM.sdaPinConfig.enableConfig = true;
-I2C_ICM.sclPinConfig.enableConfig = true;
+GPIO_ICM_INT.$name = "GPIO_ICM_INT";
+GPIO_ICM_INT.port = "PORTA";
+GPIO_ICM_INT.associatedPins[0].$name = "ICM_INT1";
+GPIO_ICM_INT.associatedPins[0].direction = "INPUT";
+GPIO_ICM_INT.associatedPins[0].assignedPort = "PORTA";
+GPIO_ICM_INT.associatedPins[0].assignedPin = "13";
+GPIO_ICM_INT.associatedPins[0].pin.$assign = "PA13";
+
+SPI_ICM.$name = "SPI_ICM";
+SPI_ICM.spiClkSrc = "BUSCLK";
+SPI_ICM.targetBitRate = 2000000;
+SPI_ICM.frameFormat = "MOTO3";
+SPI_ICM.polarity = "1";
+SPI_ICM.phase = "1";
+SPI_ICM.chipSelect = [];
+SPI_ICM.peripheral.$assign = "SPI1";
+SPI_ICM.peripheral.misoPin.$assign = "PB7";
+SPI_ICM.peripheral.mosiPin.$assign = "PB8";
+SPI_ICM.peripheral.sclkPin.$assign = "PB9";
 
 UART_DEBUG.$name = "UART_DEBUG";
 UART_DEBUG.targetBaudRate = 115200;

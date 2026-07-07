@@ -1,4 +1,4 @@
-# MSPM0G3507 ICM45686 I2C1 Test
+# MSPM0G3507 ICM45686 SPI1 Test
 
 This example tests ICM45686 on MSPM0G3507 with the wiring below.
 
@@ -6,13 +6,14 @@ This example tests ICM45686 on MSPM0G3507 with the wiring below.
 | --- | --- |
 | VCC | 3V3 |
 | GND | GND |
-| AD0/MISO | GND |
-| SDA/MOSI | PA10 / A10, I2C1-SDA |
-| SCL/SCLK | PA11 / A11, I2C1-SCL |
-| CS | 3V3 |
+| AD0/MISO | PB7, SPI1-POCI/MISO |
+| SDA/MOSI | PB8, SPI1-PICO/MOSI |
+| SCL/SCLK | PB9, SPI1-SCK |
+| CS | PB6, GPIO output chip select |
 | INT1 | optional PA13 / A13 GPIO input |
 
-AD0 tied to GND selects I2C address `0x68`. CS tied to 3V3 selects I2C mode.
+PB6 is used as a manual GPIO chip select so CS stays active for the full
+register transaction.
 
 Debug UART is optional:
 
@@ -59,8 +60,7 @@ build/icm45686_test.bin
 Expected first UART lines:
 
 ```text
-ICM45686 MSPM0G3507 I2C1 PA10/PA11 test
+ICM45686 MSPM0G3507 SPI1 PB7/PB8/PB9/PB6 test
 WHO_AM_I=0xE9 expected=0xE9 status=0
 ICM45686 init OK
 ```
-

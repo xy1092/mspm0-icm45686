@@ -151,6 +151,10 @@ python3 tools/gyro_capture.py --input captures/gyro_static_YYYYMMDD_HHMMSS.csv -
 python3 tools/gyro_capture.py --input uart.log --mode dynamic --assume-period 0.02
 ```
 
+For the later car bring-up, vibration checks, offline replay workflow, and
+parameter tuning sequence, see
+[`docs/IMU_CAR_TUNING_PLAN.md`](docs/IMU_CAR_TUNING_PLAN.md).
+
 ## Notes
 
 - ICM45686 and OLED can share the same I2C bus if addresses do not conflict.

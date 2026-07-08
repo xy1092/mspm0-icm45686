@@ -12,7 +12,7 @@ import argparse
 import csv
 import math
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
@@ -22,6 +22,7 @@ from gyro_capture import Sample, read_input
 RAD_TO_DEG = 57.2957795
 DEG_TO_RAD = 0.0174532925
 MIN_NORM_SQ = 1.0e-6
+TWO_PI = 6.283185307
 
 
 @dataclass
@@ -47,8 +48,69 @@ class BiasState:
     stationary_count: int = 0
 
 
+@dataclass
+class LowPassState:
+    initialized: bool = False
+    ax_g: float = 0.0
+    ay_g: float = 0.0
+    az_g: float = 0.0
+    gx_dps: float = 0.0
+    gy_dps: float = 0.0
+    gz_dps: float = 0.0
+
+
 def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
+
+
+def lpf_alpha(cutoff_hz: float, dt_s: float) -> float:
+    if cutoff_hz <= 0.0 or dt_s <= 0.0:
+        return 1.0
+    x = TWO_PI * cutoff_hz * dt_s
+    return clamp(x / (1.0 + x), 0.0, 1.0)
+
+
+def lpf_step(prev: float, value: float, cutoff_hz: float, dt_s: float) -> float:
+    alpha = lpf_alpha(cutoff_hz, dt_s)
+    return prev + alpha * (value - prev)
+
+
+def apply_lowpass(
+    state: LowPassState,
+    sample: Sample,
+    gx_dps: float,
+    gy_dps: float,
+    gz_dps: float,
+    dt_s: float,
+    accel_cutoff_hz: float,
+    gyro_cutoff_hz: float,
+) -> Tuple[Sample, float, float, float]:
+    if not state.initialized:
+        state.ax_g = sample.ax_g
+        state.ay_g = sample.ay_g
+        state.az_g = sample.az_g
+        state.gx_dps = gx_dps
+        state.gy_dps = gy_dps
+        state.gz_dps = gz_dps
+        state.initialized = True
+    else:
+        state.ax_g = lpf_step(state.ax_g, sample.ax_g, accel_cutoff_hz, dt_s)
+        state.ay_g = lpf_step(state.ay_g, sample.ay_g, accel_cutoff_hz, dt_s)
+        state.az_g = lpf_step(state.az_g, sample.az_g, accel_cutoff_hz, dt_s)
+        state.gx_dps = lpf_step(state.gx_dps, gx_dps, gyro_cutoff_hz, dt_s)
+        state.gy_dps = lpf_step(state.gy_dps, gy_dps, gyro_cutoff_hz, dt_s)
+        state.gz_dps = lpf_step(state.gz_dps, gz_dps, gyro_cutoff_hz, dt_s)
+
+    filtered = replace(
+        sample,
+        ax_g=state.ax_g,
+        ay_g=state.ay_g,
+        az_g=state.az_g,
+        gx_dps=state.gx_dps,
+        gy_dps=state.gy_dps,
+        gz_dps=state.gz_dps,
+    )
+    return filtered, state.gx_dps, state.gy_dps, state.gz_dps
 
 
 def accel_norm(sample: Sample) -> float:
@@ -232,6 +294,7 @@ def run_replay(records: Sequence[Sample], args: argparse.Namespace) -> List[dict
     comp = AttitudeState()
     mahony = AttitudeState()
     bias = BiasState(args.bias_x, args.bias_y, args.bias_z)
+    sample_lpf = LowPassState()
     rows: List[dict] = []
 
     for i, sample in enumerate(records):
@@ -242,10 +305,20 @@ def run_replay(records: Sequence[Sample], args: argparse.Namespace) -> List[dict
         gx = raw_gx - bias.x_dps
         gy = raw_gy - bias.y_dps
         gz = raw_gz - bias.z_dps
+        filtered_sample, gx, gy, gz = apply_lowpass(
+            sample_lpf,
+            sample,
+            gx,
+            gy,
+            gz,
+            dt_s,
+            args.accel_lpf,
+            args.gyro_lpf,
+        )
 
         update_stationary(
             bias,
-            sample,
+            filtered_sample,
             gx,
             gy,
             gz,
@@ -254,13 +327,16 @@ def run_replay(records: Sequence[Sample], args: argparse.Namespace) -> List[dict
             args.stationary_hold,
         )
         if args.bias_auto:
+            old_bias_x = bias.x_dps
+            old_bias_y = bias.y_dps
+            old_bias_z = bias.z_dps
             update_bias(bias, raw_gx, raw_gy, raw_gz, args.bias_learn)
-            gx = raw_gx - bias.x_dps
-            gy = raw_gy - bias.y_dps
-            gz = raw_gz - bias.z_dps
+            gx -= bias.x_dps - old_bias_x
+            gy -= bias.y_dps - old_bias_y
+            gz -= bias.z_dps - old_bias_z
 
-        update_complementary(comp, sample, gx, gy, gz, dt_s, args.alpha, args.accel_window)
-        update_mahony(mahony, sample, gx, gy, gz, dt_s, args.mahony_kp, args.mahony_ki, args.accel_window)
+        update_complementary(comp, filtered_sample, gx, gy, gz, dt_s, args.alpha, args.accel_window)
+        update_mahony(mahony, filtered_sample, gx, gy, gz, dt_s, args.mahony_kp, args.mahony_ki, args.accel_window)
 
         rows.append(
             {
@@ -270,6 +346,12 @@ def run_replay(records: Sequence[Sample], args: argparse.Namespace) -> List[dict
                 "bias_x_dps": bias.x_dps,
                 "bias_y_dps": bias.y_dps,
                 "bias_z_dps": bias.z_dps,
+                "filtered_ax_g": filtered_sample.ax_g,
+                "filtered_ay_g": filtered_sample.ay_g,
+                "filtered_az_g": filtered_sample.az_g,
+                "filtered_gx_dps": gx,
+                "filtered_gy_dps": gy,
+                "filtered_gz_dps": gz,
                 "input_pitch_deg": sample.pitch_deg,
                 "input_roll_deg": sample.roll_deg,
                 "input_yaw_deg": sample.yaw_deg,
@@ -341,6 +423,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--assume-period", type=float, default=0.02, help="Fallback sample period.")
     parser.add_argument("--max-dt", type=float, default=0.25, help="Clamp dt to this value; 0 disables.")
     parser.add_argument("--alpha", type=float, default=0.98, help="Complementary filter alpha.")
+    parser.add_argument("--accel-lpf", type=float, default=0.0, help="Accel low-pass cutoff Hz; 0 disables.")
+    parser.add_argument("--gyro-lpf", type=float, default=0.0, help="Gyro low-pass cutoff Hz; 0 disables.")
     parser.add_argument("--accel-window", type=float, default=0.0, help="Accel trust window in g; 0 disables.")
     parser.add_argument("--mahony-kp", type=float, default=2.0, help="Mahony proportional gain.")
     parser.add_argument("--mahony-ki", type=float, default=0.0, help="Mahony integral gain.")

@@ -30,6 +30,7 @@ typedef struct {
     uint8_t ready;
     uint8_t stationary;
     uint8_t gyro_bias_auto_update;
+    uint8_t sample_lpf_initialized;
     uint32_t wait_limit;
 
     inv_imu_device_t tdk;
@@ -42,6 +43,8 @@ typedef struct {
     float stationary_gyro_threshold_dps;
     float stationary_accel_threshold_g;
     float gyro_bias_learning_rate;
+    float accel_lpf_cutoff_hz;
+    float gyro_lpf_cutoff_hz;
     float filter_dt_s;
     float filter_alpha;
     icm45686_mspm0_attitude_mode_t attitude_mode;
@@ -78,6 +81,10 @@ void ICM45686_MSPM0_InitHandleSPI(icm45686_mspm0_t *dev,
                                   GPIO_Regs *cs_port,
                                   uint32_t cs_pin);
 void ICM45686_MSPM0_SetFilter(icm45686_mspm0_t *dev, float dt_s, float alpha);
+void ICM45686_MSPM0_SetSampleLowPass(icm45686_mspm0_t *dev,
+                                     float accel_cutoff_hz,
+                                     float gyro_cutoff_hz);
+void ICM45686_MSPM0_ResetSampleLowPass(icm45686_mspm0_t *dev);
 void ICM45686_MSPM0_SetAttitudeMode(icm45686_mspm0_t *dev,
                                     icm45686_mspm0_attitude_mode_t mode);
 void ICM45686_MSPM0_SetAccelTrustWindow(icm45686_mspm0_t *dev,

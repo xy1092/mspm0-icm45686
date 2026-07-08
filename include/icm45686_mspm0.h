@@ -28,6 +28,8 @@ typedef struct {
     uint32_t cs_pin;
     uint8_t address;
     uint8_t ready;
+    uint8_t stationary;
+    uint8_t gyro_bias_auto_update;
     uint32_t wait_limit;
 
     inv_imu_device_t tdk;
@@ -37,6 +39,9 @@ typedef struct {
     float gyro_bias_x_dps;
     float gyro_bias_y_dps;
     float gyro_bias_z_dps;
+    float stationary_gyro_threshold_dps;
+    float stationary_accel_threshold_g;
+    float gyro_bias_learning_rate;
     float filter_dt_s;
     float filter_alpha;
     icm45686_mspm0_attitude_mode_t attitude_mode;
@@ -50,6 +55,8 @@ typedef struct {
     float quat_x;
     float quat_y;
     float quat_z;
+    uint16_t stationary_hold_samples;
+    uint16_t stationary_sample_count;
 
     float ax_g;
     float ay_g;
@@ -88,10 +95,18 @@ void ICM45686_MSPM0_SetGyroBias(icm45686_mspm0_t *dev,
                                 float gx_bias_dps,
                                 float gy_bias_dps,
                                 float gz_bias_dps);
+void ICM45686_MSPM0_SetStationaryDetection(icm45686_mspm0_t *dev,
+                                           float gyro_threshold_dps,
+                                           float accel_threshold_g,
+                                           uint16_t hold_samples);
+void ICM45686_MSPM0_SetGyroBiasAutoUpdate(icm45686_mspm0_t *dev,
+                                          uint8_t enable,
+                                          float learning_rate);
 int ICM45686_MSPM0_Begin(icm45686_mspm0_t *dev);
 int ICM45686_MSPM0_ReadWhoAmI(icm45686_mspm0_t *dev, uint8_t *whoami);
 int ICM45686_MSPM0_Update(icm45686_mspm0_t *dev);
 uint8_t ICM45686_MSPM0_IsReady(const icm45686_mspm0_t *dev);
+uint8_t ICM45686_MSPM0_IsStationary(const icm45686_mspm0_t *dev);
 
 #ifdef __cplusplus
 }

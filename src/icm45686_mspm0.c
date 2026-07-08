@@ -22,6 +22,10 @@
 #define ICM45686_DEFAULT_MAHONY_KP 2.0f
 #define ICM45686_DEFAULT_MAHONY_KI 0.0f
 #define ICM45686_MIN_NORM_SQ       0.000001f
+#define ICM45686_DEFAULT_STATIONARY_GYRO_DPS 1.5f
+#define ICM45686_DEFAULT_STATIONARY_ACCEL_G  0.08f
+#define ICM45686_DEFAULT_STATIONARY_HOLD     5u
+#define ICM45686_DEFAULT_BIAS_LEARN_RATE     0.01f
 
 static void icm_sleep_us(uint32_t us)
 {
@@ -306,6 +310,8 @@ static void clear_measurements(icm45686_mspm0_t *dev)
     dev->pitch_deg = 0.0f;
     dev->roll_deg = 0.0f;
     dev->yaw_deg = 0.0f;
+    dev->stationary = 0u;
+    dev->stationary_sample_count = 0u;
     ICM45686_MSPM0_ResetAttitude(dev);
 }
 
@@ -314,6 +320,11 @@ static void init_attitude_defaults(icm45686_mspm0_t *dev)
     dev->filter_dt_s = 1.0f / (float)ICM45686_MSPM0_DEFAULT_ODR_HZ;
     dev->filter_alpha = 0.98f;
     dev->attitude_mode = ICM45686_MSPM0_ATTITUDE_COMPLEMENTARY;
+    dev->stationary_gyro_threshold_dps = ICM45686_DEFAULT_STATIONARY_GYRO_DPS;
+    dev->stationary_accel_threshold_g = ICM45686_DEFAULT_STATIONARY_ACCEL_G;
+    dev->stationary_hold_samples = ICM45686_DEFAULT_STATIONARY_HOLD;
+    dev->gyro_bias_auto_update = 0u;
+    dev->gyro_bias_learning_rate = ICM45686_DEFAULT_BIAS_LEARN_RATE;
     dev->accel_trust_window_g = 0.0f;
     dev->mahony_kp = ICM45686_DEFAULT_MAHONY_KP;
     dev->mahony_ki = ICM45686_DEFAULT_MAHONY_KI;
@@ -489,6 +500,69 @@ static void update_mahony_attitude(icm45686_mspm0_t *dev)
     euler_from_quat(dev);
 }
 
+static void update_stationary_state(icm45686_mspm0_t *dev)
+{
+    float accel_norm_sq;
+    float accel_err_g;
+    float gyro_mag_dps;
+    uint8_t instant_stationary = 0u;
+    uint16_t hold_samples;
+
+    if (dev == NULL) {
+        return;
+    }
+
+    accel_norm_sq = dev->ax_g * dev->ax_g +
+                    dev->ay_g * dev->ay_g +
+                    dev->az_g * dev->az_g;
+    if (accel_norm_sq > ICM45686_MIN_NORM_SQ &&
+        dev->stationary_gyro_threshold_dps > 0.0f &&
+        dev->stationary_accel_threshold_g >= 0.0f) {
+        gyro_mag_dps = sqrtf(dev->gx_dps * dev->gx_dps +
+                             dev->gy_dps * dev->gy_dps +
+                             dev->gz_dps * dev->gz_dps);
+        accel_err_g = fabsf(sqrtf(accel_norm_sq) - 1.0f);
+        if (gyro_mag_dps <= dev->stationary_gyro_threshold_dps &&
+            accel_err_g <= dev->stationary_accel_threshold_g) {
+            instant_stationary = 1u;
+        }
+    }
+
+    hold_samples = (dev->stationary_hold_samples == 0u) ?
+                   1u : dev->stationary_hold_samples;
+    if (instant_stationary) {
+        if (dev->stationary_sample_count < hold_samples) {
+            dev->stationary_sample_count++;
+        }
+    } else {
+        dev->stationary_sample_count = 0u;
+    }
+
+    dev->stationary =
+        (dev->stationary_sample_count >= hold_samples) ? 1u : 0u;
+}
+
+static void update_auto_gyro_bias(icm45686_mspm0_t *dev,
+                                  float raw_gx_dps,
+                                  float raw_gy_dps,
+                                  float raw_gz_dps)
+{
+    float learn;
+
+    if (dev == NULL || !dev->gyro_bias_auto_update || !dev->stationary) {
+        return;
+    }
+
+    learn = clampf_local(dev->gyro_bias_learning_rate, 0.0f, 1.0f);
+    if (learn <= 0.0f) {
+        return;
+    }
+
+    dev->gyro_bias_x_dps += (raw_gx_dps - dev->gyro_bias_x_dps) * learn;
+    dev->gyro_bias_y_dps += (raw_gy_dps - dev->gyro_bias_y_dps) * learn;
+    dev->gyro_bias_z_dps += (raw_gz_dps - dev->gyro_bias_z_dps) * learn;
+}
+
 void ICM45686_MSPM0_InitHandle(icm45686_mspm0_t *dev,
                                I2C_Regs *i2c,
                                uint8_t address)
@@ -652,6 +726,40 @@ void ICM45686_MSPM0_SetGyroBias(icm45686_mspm0_t *dev,
     dev->gyro_bias_z_dps = gz_bias_dps;
 }
 
+void ICM45686_MSPM0_SetStationaryDetection(icm45686_mspm0_t *dev,
+                                           float gyro_threshold_dps,
+                                           float accel_threshold_g,
+                                           uint16_t hold_samples)
+{
+    if (dev == NULL) {
+        return;
+    }
+
+    if (gyro_threshold_dps > 0.0f) {
+        dev->stationary_gyro_threshold_dps = gyro_threshold_dps;
+    }
+    if (accel_threshold_g >= 0.0f) {
+        dev->stationary_accel_threshold_g = accel_threshold_g;
+    }
+    dev->stationary_hold_samples = (hold_samples == 0u) ? 1u : hold_samples;
+    dev->stationary = 0u;
+    dev->stationary_sample_count = 0u;
+}
+
+void ICM45686_MSPM0_SetGyroBiasAutoUpdate(icm45686_mspm0_t *dev,
+                                          uint8_t enable,
+                                          float learning_rate)
+{
+    if (dev == NULL) {
+        return;
+    }
+
+    dev->gyro_bias_auto_update = enable ? 1u : 0u;
+    if (learning_rate >= 0.0f && learning_rate <= 1.0f) {
+        dev->gyro_bias_learning_rate = learning_rate;
+    }
+}
+
 int ICM45686_MSPM0_ReadWhoAmI(icm45686_mspm0_t *dev, uint8_t *whoami)
 {
     if (dev == NULL) {
@@ -708,6 +816,9 @@ int ICM45686_MSPM0_Begin(icm45686_mspm0_t *dev)
 int ICM45686_MSPM0_Update(icm45686_mspm0_t *dev)
 {
     inv_imu_sensor_data_t raw;
+    float raw_gx_dps;
+    float raw_gy_dps;
+    float raw_gz_dps;
 
     if (dev == NULL) {
         return INV_IMU_ERROR_BAD_ARG;
@@ -724,13 +835,18 @@ int ICM45686_MSPM0_Update(icm45686_mspm0_t *dev)
     dev->ax_g = ((float)raw.accel_data[0] * dev->accel_fsr_g) / ICM45686_RAW_MAX;
     dev->ay_g = ((float)raw.accel_data[1] * dev->accel_fsr_g) / ICM45686_RAW_MAX;
     dev->az_g = ((float)raw.accel_data[2] * dev->accel_fsr_g) / ICM45686_RAW_MAX;
-    dev->gx_dps = ((float)raw.gyro_data[0] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX -
-                  dev->gyro_bias_x_dps;
-    dev->gy_dps = ((float)raw.gyro_data[1] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX -
-                  dev->gyro_bias_y_dps;
-    dev->gz_dps = ((float)raw.gyro_data[2] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX -
-                  dev->gyro_bias_z_dps;
+    raw_gx_dps = ((float)raw.gyro_data[0] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX;
+    raw_gy_dps = ((float)raw.gyro_data[1] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX;
+    raw_gz_dps = ((float)raw.gyro_data[2] * dev->gyro_fsr_dps) / ICM45686_RAW_MAX;
+    dev->gx_dps = raw_gx_dps - dev->gyro_bias_x_dps;
+    dev->gy_dps = raw_gy_dps - dev->gyro_bias_y_dps;
+    dev->gz_dps = raw_gz_dps - dev->gyro_bias_z_dps;
     dev->temp_c = 25.0f + ((float)raw.temp_data / 128.0f);
+    update_stationary_state(dev);
+    update_auto_gyro_bias(dev, raw_gx_dps, raw_gy_dps, raw_gz_dps);
+    dev->gx_dps = raw_gx_dps - dev->gyro_bias_x_dps;
+    dev->gy_dps = raw_gy_dps - dev->gyro_bias_y_dps;
+    dev->gz_dps = raw_gz_dps - dev->gyro_bias_z_dps;
 
     if (dev->attitude_mode == ICM45686_MSPM0_ATTITUDE_MAHONY_6AXIS) {
         update_mahony_attitude(dev);
@@ -744,4 +860,9 @@ int ICM45686_MSPM0_Update(icm45686_mspm0_t *dev)
 uint8_t ICM45686_MSPM0_IsReady(const icm45686_mspm0_t *dev)
 {
     return (dev != NULL) ? dev->ready : 0u;
+}
+
+uint8_t ICM45686_MSPM0_IsStationary(const icm45686_mspm0_t *dev)
+{
+    return (dev != NULL) ? dev->stationary : 0u;
 }

@@ -17,6 +17,11 @@
 #define ICM45686_SPI_WRITE_MASK     0x7Fu
 #define ICM45686_RAW_MAX           32768.0f
 #define ICM45686_DEFAULT_WAIT      100000u
+#define ICM45686_DEG_TO_RAD        0.0174532925f
+#define ICM45686_RAD_TO_DEG        57.2957795f
+#define ICM45686_DEFAULT_MAHONY_KP 2.0f
+#define ICM45686_DEFAULT_MAHONY_KI 0.0f
+#define ICM45686_MIN_NORM_SQ       0.000001f
 
 static void icm_sleep_us(uint32_t us)
 {
@@ -301,6 +306,187 @@ static void clear_measurements(icm45686_mspm0_t *dev)
     dev->pitch_deg = 0.0f;
     dev->roll_deg = 0.0f;
     dev->yaw_deg = 0.0f;
+    ICM45686_MSPM0_ResetAttitude(dev);
+}
+
+static void init_attitude_defaults(icm45686_mspm0_t *dev)
+{
+    dev->filter_dt_s = 1.0f / (float)ICM45686_MSPM0_DEFAULT_ODR_HZ;
+    dev->filter_alpha = 0.98f;
+    dev->attitude_mode = ICM45686_MSPM0_ATTITUDE_COMPLEMENTARY;
+    dev->accel_trust_window_g = 0.0f;
+    dev->mahony_kp = ICM45686_DEFAULT_MAHONY_KP;
+    dev->mahony_ki = ICM45686_DEFAULT_MAHONY_KI;
+    ICM45686_MSPM0_ResetAttitude(dev);
+}
+
+static float clampf_local(float value, float min_value, float max_value)
+{
+    if (value < min_value) {
+        return min_value;
+    }
+    if (value > max_value) {
+        return max_value;
+    }
+    return value;
+}
+
+static uint8_t accel_is_trusted(const icm45686_mspm0_t *dev, float *accel_norm)
+{
+    float norm_sq;
+    float norm;
+
+    if (dev == NULL) {
+        return 0u;
+    }
+
+    norm_sq = dev->ax_g * dev->ax_g +
+              dev->ay_g * dev->ay_g +
+              dev->az_g * dev->az_g;
+    if (norm_sq <= ICM45686_MIN_NORM_SQ) {
+        return 0u;
+    }
+
+    if (dev->accel_trust_window_g <= 0.0f) {
+        if (accel_norm != NULL) {
+            *accel_norm = sqrtf(norm_sq);
+        }
+        return 1u;
+    }
+
+    norm = sqrtf(norm_sq);
+    if (accel_norm != NULL) {
+        *accel_norm = norm;
+    }
+
+    return (fabsf(norm - 1.0f) <= dev->accel_trust_window_g) ? 1u : 0u;
+}
+
+static void quat_from_euler(icm45686_mspm0_t *dev)
+{
+    float half_roll = dev->pitch_deg * ICM45686_DEG_TO_RAD * 0.5f;
+    float half_pitch = dev->roll_deg * ICM45686_DEG_TO_RAD * 0.5f;
+    float half_yaw = dev->yaw_deg * ICM45686_DEG_TO_RAD * 0.5f;
+    float cr = cosf(half_roll);
+    float sr = sinf(half_roll);
+    float cp = cosf(half_pitch);
+    float sp = sinf(half_pitch);
+    float cy = cosf(half_yaw);
+    float sy = sinf(half_yaw);
+
+    dev->quat_w = cr * cp * cy + sr * sp * sy;
+    dev->quat_x = sr * cp * cy - cr * sp * sy;
+    dev->quat_y = cr * sp * cy + sr * cp * sy;
+    dev->quat_z = cr * cp * sy - sr * sp * cy;
+}
+
+static void euler_from_quat(icm45686_mspm0_t *dev)
+{
+    float qw = dev->quat_w;
+    float qx = dev->quat_x;
+    float qy = dev->quat_y;
+    float qz = dev->quat_z;
+    float sin_pitch_y;
+
+    dev->pitch_deg = atan2f(2.0f * (qw * qx + qy * qz),
+                            1.0f - 2.0f * (qx * qx + qy * qy)) *
+                     ICM45686_RAD_TO_DEG;
+    sin_pitch_y = 2.0f * (qw * qy - qz * qx);
+    dev->roll_deg = asinf(clampf_local(sin_pitch_y, -1.0f, 1.0f)) *
+                    ICM45686_RAD_TO_DEG;
+    dev->yaw_deg = atan2f(2.0f * (qw * qz + qx * qy),
+                          1.0f - 2.0f * (qy * qy + qz * qz)) *
+                   ICM45686_RAD_TO_DEG;
+}
+
+static void update_complementary_attitude(icm45686_mspm0_t *dev)
+{
+    float alpha = dev->filter_alpha;
+    float gyro_pitch = dev->pitch_deg + dev->gx_dps * dev->filter_dt_s;
+    float gyro_roll = dev->roll_deg + dev->gy_dps * dev->filter_dt_s;
+
+    if (accel_is_trusted(dev, NULL)) {
+        float acc_pitch = atan2f(dev->ay_g, dev->az_g) * ICM45686_RAD_TO_DEG;
+        float acc_roll = atan2f(-dev->ax_g,
+                                sqrtf(dev->ay_g * dev->ay_g +
+                                      dev->az_g * dev->az_g)) *
+                         ICM45686_RAD_TO_DEG;
+
+        dev->pitch_deg = alpha * gyro_pitch + (1.0f - alpha) * acc_pitch;
+        dev->roll_deg = alpha * gyro_roll + (1.0f - alpha) * acc_roll;
+    } else {
+        dev->pitch_deg = gyro_pitch;
+        dev->roll_deg = gyro_roll;
+    }
+
+    dev->yaw_deg += dev->gz_dps * dev->filter_dt_s;
+}
+
+static void update_mahony_attitude(icm45686_mspm0_t *dev)
+{
+    float accel_norm = 0.0f;
+    float gx = dev->gx_dps * ICM45686_DEG_TO_RAD;
+    float gy = dev->gy_dps * ICM45686_DEG_TO_RAD;
+    float gz = dev->gz_dps * ICM45686_DEG_TO_RAD;
+
+    if (accel_is_trusted(dev, &accel_norm)) {
+        float ax = dev->ax_g / accel_norm;
+        float ay = dev->ay_g / accel_norm;
+        float az = dev->az_g / accel_norm;
+        float halfvx = dev->quat_x * dev->quat_z - dev->quat_w * dev->quat_y;
+        float halfvy = dev->quat_w * dev->quat_x + dev->quat_y * dev->quat_z;
+        float halfvz = dev->quat_w * dev->quat_w - 0.5f +
+                       dev->quat_z * dev->quat_z;
+        float halfex = ay * halfvz - az * halfvy;
+        float halfey = az * halfvx - ax * halfvz;
+        float halfez = ax * halfvy - ay * halfvx;
+
+        if (dev->mahony_ki > 0.0f) {
+            dev->mahony_integral_x += dev->mahony_ki * halfex * dev->filter_dt_s;
+            dev->mahony_integral_y += dev->mahony_ki * halfey * dev->filter_dt_s;
+            dev->mahony_integral_z += dev->mahony_ki * halfez * dev->filter_dt_s;
+            gx += dev->mahony_integral_x;
+            gy += dev->mahony_integral_y;
+            gz += dev->mahony_integral_z;
+        } else {
+            dev->mahony_integral_x = 0.0f;
+            dev->mahony_integral_y = 0.0f;
+            dev->mahony_integral_z = 0.0f;
+        }
+
+        gx += dev->mahony_kp * halfex;
+        gy += dev->mahony_kp * halfey;
+        gz += dev->mahony_kp * halfez;
+    }
+
+    gx *= 0.5f * dev->filter_dt_s;
+    gy *= 0.5f * dev->filter_dt_s;
+    gz *= 0.5f * dev->filter_dt_s;
+
+    float qw = dev->quat_w;
+    float qx = dev->quat_x;
+    float qy = dev->quat_y;
+    float qz = dev->quat_z;
+    dev->quat_w += -qx * gx - qy * gy - qz * gz;
+    dev->quat_x += qw * gx + qy * gz - qz * gy;
+    dev->quat_y += qw * gy - qx * gz + qz * gx;
+    dev->quat_z += qw * gz + qx * gy - qy * gx;
+
+    float norm_sq = dev->quat_w * dev->quat_w +
+                    dev->quat_x * dev->quat_x +
+                    dev->quat_y * dev->quat_y +
+                    dev->quat_z * dev->quat_z;
+    if (norm_sq > ICM45686_MIN_NORM_SQ) {
+        float inv_norm = 1.0f / sqrtf(norm_sq);
+        dev->quat_w *= inv_norm;
+        dev->quat_x *= inv_norm;
+        dev->quat_y *= inv_norm;
+        dev->quat_z *= inv_norm;
+    } else {
+        ICM45686_MSPM0_ResetAttitude(dev);
+    }
+
+    euler_from_quat(dev);
 }
 
 void ICM45686_MSPM0_InitHandle(icm45686_mspm0_t *dev,
@@ -317,8 +503,7 @@ void ICM45686_MSPM0_InitHandle(icm45686_mspm0_t *dev,
     dev->wait_limit = ICM45686_DEFAULT_WAIT;
     dev->accel_fsr_g = ICM45686_MSPM0_DEFAULT_ACCEL_FSR_G;
     dev->gyro_fsr_dps = ICM45686_MSPM0_DEFAULT_GYRO_FSR_DPS;
-    dev->filter_dt_s = 1.0f / (float)ICM45686_MSPM0_DEFAULT_ODR_HZ;
-    dev->filter_alpha = 0.98f;
+    init_attitude_defaults(dev);
 
     dev->tdk.transport.context = dev;
     dev->tdk.transport.read_reg = icm_i2c_read;
@@ -343,8 +528,7 @@ void ICM45686_MSPM0_InitHandleSPI(icm45686_mspm0_t *dev,
     dev->wait_limit = ICM45686_DEFAULT_WAIT;
     dev->accel_fsr_g = ICM45686_MSPM0_DEFAULT_ACCEL_FSR_G;
     dev->gyro_fsr_dps = ICM45686_MSPM0_DEFAULT_GYRO_FSR_DPS;
-    dev->filter_dt_s = 1.0f / (float)ICM45686_MSPM0_DEFAULT_ODR_HZ;
-    dev->filter_alpha = 0.98f;
+    init_attitude_defaults(dev);
 
     spi_cs_high(dev);
     dev->tdk.transport.context = dev;
@@ -364,6 +548,93 @@ void ICM45686_MSPM0_SetFilter(icm45686_mspm0_t *dev, float dt_s, float alpha)
     }
     if (alpha >= 0.0f && alpha <= 1.0f) {
         dev->filter_alpha = alpha;
+    }
+}
+
+void ICM45686_MSPM0_SetAttitudeMode(icm45686_mspm0_t *dev,
+                                    icm45686_mspm0_attitude_mode_t mode)
+{
+    if (dev == NULL) {
+        return;
+    }
+    if (mode != ICM45686_MSPM0_ATTITUDE_COMPLEMENTARY &&
+        mode != ICM45686_MSPM0_ATTITUDE_MAHONY_6AXIS) {
+        return;
+    }
+
+    if (dev->attitude_mode != mode &&
+        mode == ICM45686_MSPM0_ATTITUDE_MAHONY_6AXIS) {
+        quat_from_euler(dev);
+    }
+    dev->attitude_mode = mode;
+}
+
+void ICM45686_MSPM0_SetAccelTrustWindow(icm45686_mspm0_t *dev,
+                                        float max_accel_error_g)
+{
+    if (dev == NULL) {
+        return;
+    }
+
+    dev->accel_trust_window_g =
+        (max_accel_error_g > 0.0f) ? max_accel_error_g : 0.0f;
+}
+
+void ICM45686_MSPM0_SetMahonyGains(icm45686_mspm0_t *dev,
+                                   float kp,
+                                   float ki)
+{
+    if (dev == NULL) {
+        return;
+    }
+
+    if (kp >= 0.0f) {
+        dev->mahony_kp = kp;
+    }
+    if (ki >= 0.0f) {
+        dev->mahony_ki = ki;
+    }
+}
+
+void ICM45686_MSPM0_ResetAttitude(icm45686_mspm0_t *dev)
+{
+    if (dev == NULL) {
+        return;
+    }
+
+    dev->pitch_deg = 0.0f;
+    dev->roll_deg = 0.0f;
+    dev->yaw_deg = 0.0f;
+    dev->mahony_integral_x = 0.0f;
+    dev->mahony_integral_y = 0.0f;
+    dev->mahony_integral_z = 0.0f;
+    dev->quat_w = 1.0f;
+    dev->quat_x = 0.0f;
+    dev->quat_y = 0.0f;
+    dev->quat_z = 0.0f;
+}
+
+void ICM45686_MSPM0_GetQuaternion(const icm45686_mspm0_t *dev,
+                                  float *w,
+                                  float *x,
+                                  float *y,
+                                  float *z)
+{
+    if (dev == NULL) {
+        return;
+    }
+
+    if (w != NULL) {
+        *w = dev->quat_w;
+    }
+    if (x != NULL) {
+        *x = dev->quat_x;
+    }
+    if (y != NULL) {
+        *y = dev->quat_y;
+    }
+    if (z != NULL) {
+        *z = dev->quat_z;
     }
 }
 
@@ -461,17 +732,11 @@ int ICM45686_MSPM0_Update(icm45686_mspm0_t *dev)
                   dev->gyro_bias_z_dps;
     dev->temp_c = 25.0f + ((float)raw.temp_data / 128.0f);
 
-    float acc_pitch = atan2f(dev->ay_g, dev->az_g) * 57.2957795f;
-    float acc_roll = atan2f(-dev->ax_g,
-                            sqrtf(dev->ay_g * dev->ay_g +
-                                  dev->az_g * dev->az_g)) * 57.2957795f;
-    float alpha = dev->filter_alpha;
-
-    dev->pitch_deg = alpha * (dev->pitch_deg + dev->gx_dps * dev->filter_dt_s) +
-                     (1.0f - alpha) * acc_pitch;
-    dev->roll_deg = alpha * (dev->roll_deg + dev->gy_dps * dev->filter_dt_s) +
-                    (1.0f - alpha) * acc_roll;
-    dev->yaw_deg += dev->gz_dps * dev->filter_dt_s;
+    if (dev->attitude_mode == ICM45686_MSPM0_ATTITUDE_MAHONY_6AXIS) {
+        update_mahony_attitude(dev);
+    } else {
+        update_complementary_attitude(dev);
+    }
 
     return INV_IMU_OK;
 }

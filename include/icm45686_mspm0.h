@@ -16,6 +16,11 @@ extern "C" {
 #define ICM45686_MSPM0_DEFAULT_GYRO_FSR_DPS 2000.0f
 #define ICM45686_MSPM0_DEFAULT_ODR_HZ      100u
 
+typedef enum {
+    ICM45686_MSPM0_ATTITUDE_COMPLEMENTARY = 0,
+    ICM45686_MSPM0_ATTITUDE_MAHONY_6AXIS = 1
+} icm45686_mspm0_attitude_mode_t;
+
 typedef struct {
     I2C_Regs *i2c;
     SPI_Regs *spi;
@@ -34,6 +39,17 @@ typedef struct {
     float gyro_bias_z_dps;
     float filter_dt_s;
     float filter_alpha;
+    icm45686_mspm0_attitude_mode_t attitude_mode;
+    float accel_trust_window_g;
+    float mahony_kp;
+    float mahony_ki;
+    float mahony_integral_x;
+    float mahony_integral_y;
+    float mahony_integral_z;
+    float quat_w;
+    float quat_x;
+    float quat_y;
+    float quat_z;
 
     float ax_g;
     float ay_g;
@@ -55,6 +71,19 @@ void ICM45686_MSPM0_InitHandleSPI(icm45686_mspm0_t *dev,
                                   GPIO_Regs *cs_port,
                                   uint32_t cs_pin);
 void ICM45686_MSPM0_SetFilter(icm45686_mspm0_t *dev, float dt_s, float alpha);
+void ICM45686_MSPM0_SetAttitudeMode(icm45686_mspm0_t *dev,
+                                    icm45686_mspm0_attitude_mode_t mode);
+void ICM45686_MSPM0_SetAccelTrustWindow(icm45686_mspm0_t *dev,
+                                        float max_accel_error_g);
+void ICM45686_MSPM0_SetMahonyGains(icm45686_mspm0_t *dev,
+                                   float kp,
+                                   float ki);
+void ICM45686_MSPM0_ResetAttitude(icm45686_mspm0_t *dev);
+void ICM45686_MSPM0_GetQuaternion(const icm45686_mspm0_t *dev,
+                                  float *w,
+                                  float *x,
+                                  float *y,
+                                  float *z);
 void ICM45686_MSPM0_SetGyroBias(icm45686_mspm0_t *dev,
                                 float gx_bias_dps,
                                 float gy_bias_dps,
